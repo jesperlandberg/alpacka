@@ -180,7 +180,7 @@ export const curve = ({ travel, span, ease = 'power2', lead = Infinity }: CurveO
 }
 
 /* not in TypeScript's DOM lib yet */
-type ViewTimelineCtor = new (options: { subject: Element; axis: 'block' }) => AnimationTimeline
+type ViewTimelineCtor = new (options: { subject: Element; axis: 'block'; inset: string }) => AnimationTimeline
 type RangeOptions = KeyframeAnimationOptions & {
 	timeline: AnimationTimeline
 	rangeStart: string
@@ -291,8 +291,11 @@ const one = (
 
 	const gate = matchMedia(media)
 	const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+	/* the default inset, auto, takes in the root's scroll-padding, and engage is measured without it */
 	const timeline =
-		engine !== 'main' && supported && ViewTimeline ? new ViewTimeline({ subject: parent, axis: 'block' }) : null
+		engine !== 'main' && supported && ViewTimeline
+			? new ViewTimeline({ subject: parent, axis: 'block', inset: '0px' })
+			: null
 
 	let c: Curve | null = null
 	let engage = 0
