@@ -201,7 +201,31 @@ describe('stickySelectors', () => {
 
 	it('reads a rule nested in another, and keeps the outer one when it is sticky too', () => {
 		const sheet = group(rule('.card', 'sticky', [rule('& .head', 'sticky'), rule('& .body', 'static')]))
-		expect(stickySelectors([sheet]).selectors).toEqual(['.card', '& .head'])
+		expect(stickySelectors([sheet]).selectors).toEqual(['.card', ':is(.card) .head'])
+	})
+
+	it('writes the parent in place of every `&`, through groups and at any depth', () => {
+		const sheet = group(
+			rule('.a, .b', undefined, [
+				rule('&.x, .q &', 'sticky'),
+				group(rule('& > .y', undefined, [rule('& .z', 'sticky')])),
+			]),
+		)
+		expect(stickySelectors([sheet]).selectors).toEqual([
+			':is(.a, .b).x, .q :is(.a, .b)',
+			':is(:is(.a, .b) > .y) .z',
+		])
+	})
+
+	it('keeps an `&` that is escaped or in a string', () => {
+		const sheet = group(rule('.card', undefined, [rule(String.raw`&[href*="a\"&b"] .c\&d`, 'sticky')]))
+		expect(stickySelectors([sheet]).selectors).toEqual([String.raw`:is(.card)[href*="a\"&b"] .c\&d`])
+	})
+
+	it('gives a bare declaration in a group its rule\'s selector, and none at the top', () => {
+		const bare = { style: { position: 'sticky' } }
+		const sheet = group(bare, rule('.stick', undefined, [group(bare)]), group(bare))
+		expect(stickySelectors([sheet]).selectors).toEqual(['.stick'])
 	})
 
 	it('follows an import into its sheet', () => {

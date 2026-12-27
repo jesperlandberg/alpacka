@@ -508,10 +508,11 @@ const one = (
 /*
  * The selectors of every rule that declares `position: sticky`, at any depth:
  * inside a media query, a layer, a container query, an import. A rule nested
- * in another gives its own selector without its parent's, which matches more
- * than the rule does; the extra elements are not sticky, and one that is not
- * sticky is left alone. `unread` counts the sheets that would not open: one
- * from another origin, served without CORS, throws on `cssRules`.
+ * in another names its parent as `&`, which means the root element to a query
+ * made outside the rule, so the parent's selector is written in its place. A
+ * declaration in a group inside a rule has no selector, and takes the rule's.
+ * `unread` counts the sheets that would not open: one from another origin,
+ * served without CORS, throws on `cssRules`.
  */
 export const stickySelectors = (sheets: Iterable<{ readonly cssRules: Iterable<unknown> }>) => {
 	type Rule = {
@@ -524,10 +525,16 @@ export const stickySelectors = (sheets: Iterable<{ readonly cssRules: Iterable<u
 	const selectors: string[] = []
 	let unread = 0
 
-	const walk = (rules: Iterable<unknown>) => {
+	/* an escape or a string is matched first, so an `&` inside one is kept */
+	const within = (selector: string, parent: string) =>
+		selector.replace(/\\.|"(?:\\.|[^"\\])*"|&/g, (match) => (match === '&' ? `:is(${parent})` : match))
+
+	const walk = (rules: Iterable<unknown>, parent?: string) => {
 		for (const rule of rules as Iterable<Rule>) {
-			if (rule.selectorText && rule.style?.position === 'sticky') selectors.push(rule.selectorText)
-			if (rule.cssRules) walk(rule.cssRules)
+			const { selectorText } = rule
+			const selector = selectorText && parent ? within(selectorText, parent) : selectorText || parent
+			if (selector && rule.style?.position === 'sticky') selectors.push(selector)
+			if (rule.cssRules) walk(rule.cssRules, selector)
 			if (rule.styleSheet) open(rule.styleSheet)
 		}
 	}
