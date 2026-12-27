@@ -104,9 +104,10 @@
  * but its last, since each line is now a block's last line; an inline
  * element that straddles two lines is cloned, so its decoration continues
  * and its padding draws at the start of the first and the end of the last,
- * as the browser slices it; and under `white-space: pre-*` the segment break
- * at a cut is trimmed off the seam, since it would otherwise render as a
- * forced break at the end of a line block. Kerning is lost across a line
+ * as the browser slices it; and under `white-space: pre-*` the segment breaks
+ * at a cut stay, since they paint the blank lines and the last one paints
+ * nothing at the end of a line block, but the blanks after them are trimmed
+ * off the seam. Kerning is lost across a line
  * cut, where the browser had none either, and kept across character boxes
  * by the widths they carry.
  *
@@ -203,7 +204,7 @@ type Block = {
 	/** the block's computed `text-indent`, '' when none */
 	indent: string
 	justify: boolean
-	/** `white-space` keeps segment breaks, so the one at a cut must go */
+	/** `white-space` keeps segment breaks, so the blanks after one at a cut must go */
 	pre: boolean
 	runs: Run[]
 	/* the block's own inline display, for the revert */
@@ -591,10 +592,18 @@ const lastText = (el: Node): Text | null => {
 	return null
 }
 
-/* the segment break a cut left at the end of a line, with the blanks
-   around it: preserved by `white-space: pre-*`, it would break the line
-   block's line once more */
-const SEAM = /[ \t]*\r?\n[ \t]*$/
+/* the blanks a cut left after a line's last segment break, the next line's
+   indent: preserved by `white-space: pre-*`, they would paint a line of their
+   own. The break stays: it paints nothing at the end of a line block, and a
+   blank line needs it */
+const SEAM = /\n[ \t]+$/
+
+/* nothing before it in its parent but the empty text boxing a first word leaves */
+const leads = (node: Node) => {
+	let prev = node.previousSibling
+	while (prev instanceof Text && !prev.data) prev = prev.previousSibling
+	return !prev
+}
 
 /*
  * A line's start as a Range start. A boundary at the very start of an
@@ -607,7 +616,7 @@ const resolve = (b: Boundary, container: Element): { node: Node; offset: number 
 	if (!('before' in b) && b.offset > 0) return { node: b.node, offset: b.offset }
 
 	let node: Node = 'before' in b ? b.before : b.node
-	while (node.parentNode && node.parentNode !== container && !node.previousSibling) node = node.parentNode
+	while (node.parentNode && node.parentNode !== container && leads(node)) node = node.parentNode
 
 	return { node: node.parentNode!, offset: childIndex(node) }
 }
@@ -737,7 +746,9 @@ const cut = (plan: Plan, settings: Settings, range: Range) => {
 
 	for (const block of plan.blocks) {
 		const pad = lineMask ? block.pad : 0
-		const nowrap = settings.words ? ';white-space:nowrap' : ''
+		/* nowrap alone would collapse the segment breaks, and the blank lines with them */
+		const breaks = block.pre ? ';white-space-collapse:preserve-breaks' : ''
+		const nowrap = settings.words ? `;white-space:nowrap${breaks}` : ''
 		const lineCss = `display:block;position:relative${nowrap}${slack(pad).unit}`
 		const maskCss = `display:block;position:relative;overflow:clip${slack(pad).mask}`
 		const made: Line[][] = []
@@ -808,7 +819,7 @@ const cut = (plan: Plan, settings: Settings, range: Range) => {
 
 			if (block.pre && !last) {
 				const text = lastText(line.el)
-				if (text && SEAM.test(text.data)) text.data = text.data.replace(SEAM, '')
+				if (text && SEAM.test(text.data)) text.data = text.data.replace(SEAM, '\n')
 			}
 		})
 
